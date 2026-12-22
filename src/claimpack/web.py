@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .audit import run_audit
-from .extract import HeuristicExtractor
+from .extract import Extractor, GeminiExtractor, HeuristicExtractor
 from .ingest import ingest_directory
 from .models import ClaimType
 from .packet import render_markdown_packet
@@ -107,9 +107,14 @@ _HTML_PAGE = """<!doctype html>
       <div id="fileList" style="margin-top:10px;color:var(--muted);font-size:0.85rem;">No files selected.</div>
 
       <div class="row">
-        <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);">
-          <input id="redactPii" type="checkbox" checked /> Redact PII (card numbers, phones, emails)
-        </label>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+          <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);">
+            <input id="redactPii" type="checkbox" checked /> Redact PII (card numbers, phones, emails)
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);">
+            <input id="useGemini" type="checkbox" /> Use Gemini AI Extraction
+          </label>
+        </div>
         <button id="runBtn" disabled>Run Audit &amp; Build Packet</button>
       </div>
     </div>
@@ -183,6 +188,7 @@ _HTML_PAGE = """<!doctype html>
             claim_type: document.getElementById("claimType").value,
             claimant_name: document.getElementById("claimant").value || "Claimant",
             redact_pii: document.getElementById("redactPii").checked,
+            use_gemini: document.getElementById("useGemini").checked,
             files: encoded,
           }),
         });
@@ -227,6 +233,7 @@ def process_audit_payload(payload: dict[str, Any]) -> dict[str, Any]:
     claim_type = ClaimType(payload.get("claim_type", "airline_delay"))
     claimant_name = str(payload.get("claimant_name") or "Claimant")
     redact = bool(payload.get("redact_pii", False))
+    use_gemini = bool(payload.get("use_gemini", False))
     files = payload.get("files") or []
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -237,7 +244,7 @@ def process_audit_payload(payload: dict[str, Any]) -> dict[str, Any]:
             (tmp_dir / safe_name).write_bytes(raw_bytes)
 
         docs = ingest_directory(tmp_dir)
-        extractor = HeuristicExtractor()
+        extractor: Extractor = GeminiExtractor() if use_gemini else HeuristicExtractor()
         facts = [extractor.extract(d) for d in docs]
         report = run_audit(facts, claim_type, claimant_name=claimant_name)
         markdown = render_markdown_packet(report, redact=redact)

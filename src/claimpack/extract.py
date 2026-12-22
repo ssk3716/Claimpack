@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 from .models import EvidenceDocument, ExtractedFact
@@ -252,6 +254,124 @@ class OpenAICompatibleExtractor:
                 vendor_or_entity=parsed.get("vendor_or_entity"),
                 summary=str(parsed.get("summary", ""))[:180],
                 confidence=0.92,
+            )
+        except Exception:
+            return self._fallback.extract(doc)
+
+
+_GEMINI_EXTRACTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "doc_category": {
+            "type": "string",
+            "enum": [
+                "booking_confirmation",
+                "delay_notice",
+                "boarding_pass",
+                "receipt",
+                "invoice",
+                "lease_agreement",
+                "inspection_report",
+                "warranty_card",
+                "correspondence",
+                "notice",
+                "unknown",
+            ],
+        },
+        "dates": {"type": "array", "items": {"type": "string"}},
+        "amounts": {"type": "array", "items": {"type": "number"}},
+        "currency": {"type": ["string", "null"]},
+        "reference_ids": {"type": "array", "items": {"type": "string"}},
+        "vendor_or_entity": {"type": ["string", "null"]},
+        "summary": {"type": "string"},
+    },
+    "required": [
+        "doc_category",
+        "dates",
+        "amounts",
+        "currency",
+        "reference_ids",
+        "vendor_or_entity",
+        "summary",
+    ],
+}
+
+_IMAGE_MIME_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
+class GeminiExtractor:
+    """Multimodal structured fact extractor powered by the Google Gemini API (google-genai)."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+    ) -> None:
+        self.api_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")
+        self.model = model or os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+        self._fallback = HeuristicExtractor()
+
+    def _build_client(self):
+        from google import genai  # type: ignore[import-not-found]
+
+        return genai.Client(api_key=self.api_key)
+
+    def extract(self, doc: EvidenceDocument) -> ExtractedFact:
+        if not self.api_key:
+            return self._fallback.extract(doc)
+
+        prompt = (
+            "Extract structured dispute-evidence facts from this document. "
+            "Normalize all dates to YYYY-MM-DD, extract all monetary amounts as numbers, "
+            "detect the 3-letter ISO currency code (or null), extract booking/PNR/invoice/ticket "
+            "reference IDs, identify the vendor/airline/entity, and write a concise 1-sentence summary.\n\n"
+            f"Filename: {doc.filename}\n"
+        )
+        if doc.raw_text:
+            prompt += f"Extracted Text:\n{doc.raw_text[:8000]}"
+
+        inputs: list[dict[str, str]] = [{"type": "text", "text": prompt}]
+        ext = doc.extension.lower()
+        if ext in _IMAGE_MIME_TYPES and doc.filepath:
+            path = Path(doc.filepath)
+            if path.is_file():
+                b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+                inputs.append(
+                    {
+                        "type": "image",
+                        "data": b64,
+                        "mime_type": _IMAGE_MIME_TYPES[ext],
+                    }
+                )
+
+        try:
+            client = self._build_client()
+            interaction = client.interactions.create(
+                model=self.model,
+                input=inputs,
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": _GEMINI_EXTRACTION_SCHEMA,
+                },
+            )
+            parsed = json.loads(interaction.output_text or "{}")
+            return ExtractedFact(
+                doc_id=doc.doc_id,
+                filename=doc.filename,
+                doc_category=str(parsed.get("doc_category", "unknown")),
+                dates=[str(d) for d in (parsed.get("dates") or [])],
+                amounts=[float(x) for x in (parsed.get("amounts") or [])],
+                currency=parsed.get("currency"),
+                reference_ids=[str(r) for r in (parsed.get("reference_ids") or [])],
+                vendor_or_entity=parsed.get("vendor_or_entity"),
+                summary=str(parsed.get("summary", ""))[:180],
+                confidence=0.95,
             )
         except Exception:
             return self._fallback.extract(doc)

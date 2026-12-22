@@ -62,12 +62,16 @@ python -m claimpack web --port 8000
 
 Open `http://127.0.0.1:8000` in your browser to drag-and-drop evidence files, toggle PII redaction, inspect audit findings, and download `.md` / `.json` packets.
 
-### Optional: Install PDF, OCR & LLM Support
+### Optional: Install Gemini, PDF, OCR & LLM Support
 
 ```bash
-pip install -e ".[ocr,dev]"
+pip install -e ".[gemini,ocr,dev]"
 
-# Optional: use an OpenAI-compatible model for extraction & image transcription
+# Recommended: use Google Gemini (gemini-4-hydrogen) for multimodal structured extraction
+$env:GEMINI_API_KEY="AIza..."
+python -m claimpack audit sample_case --claim-type airline_delay --use-gemini
+
+# Alternative: use an OpenAI-compatible model for extraction & image transcription
 $env:OPENAI_API_KEY="sk-..."
 python -m claimpack audit sample_case --claim-type airline_delay --use-llm
 ```
