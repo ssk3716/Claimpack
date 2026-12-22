@@ -1,0 +1,8 @@
+From: support@skylineairways.example
+Subject: Flight Disruption & Delay Notice - PNR: XK942M
+Date: 2026-11-14
+
+Dear Passenger,
+We apologize for the delay of Flight SL-408 on 2026-11-14 due to operational crew scheduling.
+Your flight has been rescheduled to 2026-11-15 08:15.
+Reason: Operational / Carrier-controlled delay.

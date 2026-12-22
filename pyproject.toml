@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claimpack"
+version = "0.1.0"
+description = "Evidence Packet & Dispute Auditing Agent: ingests messy documents, runs deterministic consistency checks, and compiles submission-ready claim dossiers."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+pdf = ["pypdf>=4.0"]
+ocr = ["pypdf>=4.0", "pytesseract>=0.3.10", "pillow>=10.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+claimpack = "claimpack.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

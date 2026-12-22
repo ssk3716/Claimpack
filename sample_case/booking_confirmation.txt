@@ -1,0 +1,7 @@
+Airline: SkyLine Airways
+Booking Confirmation & Itinerary
+PNR: XK942M
+Passenger: Aarav Sharma
+Flight Number: SL-408 (BLR -> DEL)
+Scheduled Departure: 2026-11-14 18:30
+Ticket Total: USD 210.00
